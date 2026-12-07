@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -94,17 +95,8 @@ func (h *Handler) CreateMember(c echo.Context) error {
 	})
 }
 
-// Get List Members
-func (h *Handler) GetMembers(c echo.Context) error {
-	members, err := h.service.GetAllMembers()
-	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{
-			"error": err.Error(),
-		})
-	}
-
-	// mapping respons ke format frontend (optional, bisa juga langsung kirim struct)
-	response := make([]map[string]interface{}, 0)
+func mapMembersResponse(members []Member) []map[string]interface{} {
+	response := make([]map[string]interface{}, 0, len(members))
 	for _, m := range members {
 		response = append(response, map[string]interface{}{
 			"id":          m.ID,
@@ -117,8 +109,63 @@ func (h *Handler) GetMembers(c echo.Context) error {
 			"baptismDate": m.BaptismDate,
 		})
 	}
+	return response
+}
 
-	return c.JSON(http.StatusOK, response)
+// Get List Members
+func (h *Handler) GetMembers(c echo.Context) error {
+	pageParam := strings.TrimSpace(c.QueryParam("page"))
+	limitParam := strings.TrimSpace(c.QueryParam("limit"))
+
+	// Default v1 behavior: return raw JSON array when pagination is not requested.
+	if pageParam == "" && limitParam == "" {
+		members, err := h.service.GetAllMembers()
+		if err != nil {
+			return c.JSON(http.StatusInternalServerError, map[string]string{
+				"error": err.Error(),
+			})
+		}
+		return c.JSON(http.StatusOK, mapMembersResponse(members))
+	}
+
+	page := 1
+	if pageParam != "" {
+		if parsed, err := strconv.Atoi(pageParam); err == nil && parsed > 0 {
+			page = parsed
+		}
+	}
+
+	limit := 20
+	if limitParam != "" {
+		if parsed, err := strconv.Atoi(limitParam); err == nil && parsed > 0 {
+			limit = parsed
+		}
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	members, total, err := h.service.GetMembersPaginated(page, limit)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{
+			"error": err.Error(),
+		})
+	}
+
+	totalPages := int64(0)
+	if total > 0 {
+		totalPages = (total + int64(limit) - 1) / int64(limit)
+	}
+
+	return c.JSON(http.StatusOK, map[string]interface{}{
+		"data": mapMembersResponse(members),
+		"meta": map[string]interface{}{
+			"page":        page,
+			"limit":       limit,
+			"total":       total,
+			"total_pages": totalPages,
+		},
+	})
 }
 
 // Get Detail Member

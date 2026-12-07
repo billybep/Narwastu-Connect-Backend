@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Config holds typed application settings loaded from environment variables at startup.
@@ -20,14 +22,18 @@ type Config struct {
 }
 
 type DBConfig struct {
-	DatabaseURL string
-	Host        string
-	Port        string
-	User        string
-	Password    string
-	Name        string
-	SSLMode     string
-	AutoMigrate bool
+	DatabaseURL     string
+	Host            string
+	Port            string
+	User            string
+	Password        string
+	Name            string
+	SSLMode         string
+	AutoMigrate     bool
+	MaxOpenConns    int
+	MaxIdleConns    int
+	ConnMaxLifetime time.Duration
+	ConnMaxIdleTime time.Duration
 }
 
 type JWTConfig struct {
@@ -99,19 +105,40 @@ func Load() (Config, error) {
 		credsFile = "config/firebase_service_account.json"
 	}
 
+	maxOpenConns, err := parsePositiveIntEnv("DB_MAX_OPEN_CONNS", 25)
+	if err != nil {
+		return Config{}, err
+	}
+	maxIdleConns, err := parsePositiveIntEnv("DB_MAX_IDLE_CONNS", 10)
+	if err != nil {
+		return Config{}, err
+	}
+	connMaxLifetime, err := parsePositiveDurationEnv("DB_CONN_MAX_LIFETIME", 30*time.Minute)
+	if err != nil {
+		return Config{}, err
+	}
+	connMaxIdleTime, err := parsePositiveDurationEnv("DB_CONN_MAX_IDLE_TIME", 5*time.Minute)
+	if err != nil {
+		return Config{}, err
+	}
+
 	cfg := Config{
 		AppEnv:       appEnv,
 		Port:         port,
 		CookieSecure: cookieSecure,
 		DB: DBConfig{
-			DatabaseURL: os.Getenv("DATABASE_URL"),
-			Host:        os.Getenv("DB_HOST"),
-			Port:        os.Getenv("DB_PORT"),
-			User:        os.Getenv("DB_USER"),
-			Password:    os.Getenv("DB_PASSWORD"),
-			Name:        os.Getenv("DB_NAME"),
-			SSLMode:     os.Getenv("DB_SSLMODE"),
-			AutoMigrate: autoMigrate,
+			DatabaseURL:     os.Getenv("DATABASE_URL"),
+			Host:            os.Getenv("DB_HOST"),
+			Port:            os.Getenv("DB_PORT"),
+			User:            os.Getenv("DB_USER"),
+			Password:        os.Getenv("DB_PASSWORD"),
+			Name:            os.Getenv("DB_NAME"),
+			SSLMode:         os.Getenv("DB_SSLMODE"),
+			AutoMigrate:     autoMigrate,
+			MaxOpenConns:    maxOpenConns,
+			MaxIdleConns:    maxIdleConns,
+			ConnMaxLifetime: connMaxLifetime,
+			ConnMaxIdleTime: connMaxIdleTime,
 		},
 		JWT: JWTConfig{
 			UserSecret:  os.Getenv("JWT_SECRET"),
@@ -144,4 +171,28 @@ func Load() (Config, error) {
 	}
 
 	return cfg, nil
+}
+
+func parsePositiveIntEnv(key string, defaultVal int) (int, error) {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return defaultVal, nil
+	}
+	val, err := strconv.Atoi(raw)
+	if err != nil || val <= 0 {
+		return 0, fmt.Errorf("%s must be a positive integer", key)
+	}
+	return val, nil
+}
+
+func parsePositiveDurationEnv(key string, defaultVal time.Duration) (time.Duration, error) {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return defaultVal, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("%s must be a positive duration (e.g. 30m)", key)
+	}
+	return d, nil
 }

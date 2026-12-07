@@ -51,7 +51,7 @@ func (h *AuthHandler) GoogleCallback(c echo.Context) error {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid oauth state"})
 	}
 
-	u, err := h.service.HandleGoogleCallback(code)
+	u, err := h.service.HandleGoogleCallbackWithContext(c.Request().Context(), code)
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
 	}
@@ -80,9 +80,9 @@ func (h *AuthHandler) MobileLogin(c echo.Context) error {
 
 	switch body.Provider {
 	case "google":
-		u, err = h.service.HandleGoogleIDToken(body.IDToken)
+		u, err = h.service.HandleGoogleIDTokenWithContext(c.Request().Context(), body.IDToken)
 	case "firebase":
-		u, err = h.service.HandleFirebaseIDToken(body.IDToken)
+		u, err = h.service.HandleFirebaseIDTokenWithContext(c.Request().Context(), body.IDToken)
 	default:
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "unsupported provider"})
 	}

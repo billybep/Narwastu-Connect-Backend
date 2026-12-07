@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -15,14 +16,45 @@ import (
 	"firebase.google.com/go/v4/auth"
 )
 
+const (
+	defaultGoogleUserInfoURL  = "https://www.googleapis.com/oauth2/v2/userinfo?access_token="
+	defaultGoogleTokenInfoURL = "https://oauth2.googleapis.com/tokeninfo?id_token="
+	defaultOutboundTimeout    = 10 * time.Second
+)
+
 type AuthService struct {
-	repo         *UserRepository
-	config       *oauth2.Config
-	firebaseAuth *auth.Client
+	repo               *UserRepository
+	config             *oauth2.Config
+	firebaseAuth       *auth.Client
+	httpClient         *http.Client
+	googleUserInfoURL  string
+	googleTokenInfoURL string
 }
 
 func NewAuthService(repo *UserRepository, cfg *oauth2.Config, fb *auth.Client) *AuthService {
-	return &AuthService{repo: repo, config: cfg, firebaseAuth: fb}
+	return &AuthService{
+		repo:         repo,
+		config:       cfg,
+		firebaseAuth: fb,
+		httpClient:   &http.Client{Timeout: defaultOutboundTimeout},
+	}
+}
+
+func (s *AuthService) getHTTPClient() *http.Client {
+	if s.httpClient != nil {
+		return s.httpClient
+	}
+	return &http.Client{Timeout: defaultOutboundTimeout}
+}
+
+func withOutboundTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if _, hasDeadline := ctx.Deadline(); hasDeadline {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, defaultOutboundTimeout)
 }
 
 func NewFirebaseAuth() *auth.Client {
@@ -35,7 +67,12 @@ func NewFirebaseAuth() *auth.Client {
 
 // ---- method baru di AuthService ----
 func (s *AuthService) HandleFirebaseIDToken(idToken string) (*User, error) {
-	ctx := context.Background()
+	return s.HandleFirebaseIDTokenWithContext(context.Background(), idToken)
+}
+
+func (s *AuthService) HandleFirebaseIDTokenWithContext(ctx context.Context, idToken string) (*User, error) {
+	ctx, cancel := withOutboundTimeout(ctx)
+	defer cancel()
 
 	token, err := s.firebaseAuth.VerifyIDToken(ctx, idToken)
 	if err != nil {
@@ -107,16 +144,36 @@ func (s *AuthService) GenerateJWT(u *User) (string, error) {
 
 // Exchange code -> token -> userinfo, then upsert
 func (s *AuthService) HandleGoogleCallback(code string) (*User, error) {
-	tok, err := s.config.Exchange(oauth2.NoContext, code)
+	return s.HandleGoogleCallbackWithContext(context.Background(), code)
+}
+
+func (s *AuthService) HandleGoogleCallbackWithContext(ctx context.Context, code string) (*User, error) {
+	ctx, cancel := withOutboundTimeout(ctx)
+	defer cancel()
+
+	tok, err := s.config.Exchange(ctx, code)
 	if err != nil {
 		return nil, err
 	}
 
-	resp, err := http.Get("https://www.googleapis.com/oauth2/v2/userinfo?access_token=" + tok.AccessToken)
+	baseURL := s.googleUserInfoURL
+	if baseURL == "" {
+		baseURL = defaultGoogleUserInfoURL
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+url.QueryEscape(tok.AccessToken), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	resp, err := s.getHTTPClient().Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, errors.New("failed to fetch google userinfo")
+	}
 
 	var info GoogleUserInfo
 	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
@@ -161,11 +218,30 @@ func (s *AuthService) HandleGoogleCallback(code string) (*User, error) {
 
 // HandleGoogleIDToken dipakai untuk login via Flutter (google_sign_in)
 func (s *AuthService) HandleGoogleIDToken(idToken string) (*User, error) {
-	resp, err := http.Get("https://oauth2.googleapis.com/tokeninfo?id_token=" + idToken)
-	if err != nil || resp.StatusCode != http.StatusOK {
+	return s.HandleGoogleIDTokenWithContext(context.Background(), idToken)
+}
+
+func (s *AuthService) HandleGoogleIDTokenWithContext(ctx context.Context, idToken string) (*User, error) {
+	ctx, cancel := withOutboundTimeout(ctx)
+	defer cancel()
+
+	baseURL := s.googleTokenInfoURL
+	if baseURL == "" {
+		baseURL = defaultGoogleTokenInfoURL
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+url.QueryEscape(idToken), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	resp, err := s.getHTTPClient().Do(req)
+	if err != nil {
 		return nil, errors.New("invalid google id token")
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, errors.New("invalid google id token")
+	}
 
 	var info struct {
 		Sub     string `json:"sub"`

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"net/http"
@@ -276,4 +277,30 @@ func TestDeleteMyAccountSafeContextCheck(t *testing.T) {
 			t.Fatalf("status = %d, want 401", rec.Code)
 		}
 	})
+}
+
+func TestHandleGoogleIDTokenContextTimeout(t *testing.T) {
+	slowServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(300 * time.Millisecond):
+			w.WriteHeader(http.StatusOK)
+		case <-r.Context().Done():
+			return
+		}
+	}))
+	defer slowServer.Close()
+
+	svc := NewAuthService(nil, nil, nil)
+	svc.googleTokenInfoURL = slowServer.URL + "?id_token="
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+
+	start := time.Now()
+	if _, err := svc.HandleGoogleIDTokenWithContext(ctx, "dummy-token"); err == nil {
+		t.Fatal("expected error when outbound call exceeds context timeout")
+	}
+	if elapsed := time.Since(start); elapsed > 200*time.Millisecond {
+		t.Fatalf("expected fast cancellation (<200ms), took %v", elapsed)
+	}
 }

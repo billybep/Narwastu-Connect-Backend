@@ -113,36 +113,14 @@ func (s *service) GetWeeklyReport(accountID uint) (*WeeklyReport, error) {
 
 // response summary per akun
 type WeeklySummary struct {
-	AccountID      uint   `json:"account_id"`
-	AccountName    string `json:"account"`
-	Description    string `json:"description"`
-	ClosingBalance int64  `json:"closing_balance"`
+	AccountID      uint   `json:"account_id" gorm:"column:account_id"`
+	AccountName    string `json:"account" gorm:"column:account_name"`
+	Description    string `json:"description" gorm:"column:description"`
+	ClosingBalance int64  `json:"closing_balance" gorm:"column:closing_balance"`
 }
 
 func (s *service) GetWeeklySummary() ([]WeeklySummary, error) {
-
-	accounts, err := s.repo.GetAccounts()
-	if err != nil {
-		return nil, err
-	}
-
-	var summaries []WeeklySummary
-	for _, acc := range accounts {
-		// 🔑 ambil saldo real-time (langsung dari balances table)
-		realBalance, err := s.repo.GetBalance(acc.ID)
-		if err != nil {
-			return nil, err
-		}
-
-		summaries = append(summaries, WeeklySummary{
-			AccountID:      acc.ID,
-			AccountName:    acc.Name,
-			Description:    acc.Description,
-			ClosingBalance: realBalance, // langsung pakai saldo nyata
-		})
-	}
-
-	return summaries, nil
+	return s.repo.GetAccountsWithBalances()
 }
 
 // --- hitung range minggu yang baru lewat
@@ -177,12 +155,6 @@ func (s *service) GetWeeklyTransactions(accountID uint) ([]TransactionDTO, time.
 }
 
 func (s *service) AddTransaction(tx *Transaction) error {
-	// simpan transaksi
-	err := s.repo.CreateTransaction(tx)
-	if err != nil {
-		return err
-	}
-
 	// hitung perubahan saldo
 	var delta int64
 	switch tx.Type {
@@ -192,6 +164,6 @@ func (s *service) AddTransaction(tx *Transaction) error {
 		delta = -tx.Amount
 	}
 
-	// update saldo akun
-	return s.repo.UpdateBalance(tx.AccountID, delta)
+	// simpan transaksi dan update saldo secara atomik dalam 1 transaksi DB
+	return s.repo.CreateTransactionAndUpdateBalance(tx, delta)
 }

@@ -7,14 +7,16 @@ import (
 )
 
 type mockFinanceRepo struct {
-	accounts       []Account
-	balances       map[uint]int64
-	weeklyTxs      []Transaction
-	createdTx      *Transaction
-	createTxErr    error
-	updateCalled   bool
-	lastUpdateID   uint
-	lastUpdateDiff int64
+	accounts          []Account
+	balances          map[uint]int64
+	weeklyTxs         []Transaction
+	createdTx         *Transaction
+	createTxErr       error
+	atomicCalls       int
+	lastUpdateID      uint
+	lastUpdateDiff    int64
+	getBalanceCalls   int
+	batchSummaryCalls int
 }
 
 func (m *mockFinanceRepo) GetAccounts() ([]Account, error) {
@@ -33,8 +35,38 @@ func (m *mockFinanceRepo) CreateTransaction(tx *Transaction) error {
 	return nil
 }
 
+func (m *mockFinanceRepo) CreateTransactionAndUpdateBalance(tx *Transaction, delta int64) error {
+	if m.createTxErr != nil {
+		return m.createTxErr
+	}
+	m.atomicCalls++
+	m.createdTx = tx
+	m.lastUpdateID = tx.AccountID
+	m.lastUpdateDiff = delta
+	if m.balances == nil {
+		m.balances = make(map[uint]int64)
+	}
+	m.balances[tx.AccountID] += delta
+	return nil
+}
+
 func (m *mockFinanceRepo) GetBalance(accountID uint) (int64, error) {
+	m.getBalanceCalls++
 	return m.balances[accountID], nil
+}
+
+func (m *mockFinanceRepo) GetAccountsWithBalances() ([]WeeklySummary, error) {
+	m.batchSummaryCalls++
+	summaries := make([]WeeklySummary, 0, len(m.accounts))
+	for _, acc := range m.accounts {
+		summaries = append(summaries, WeeklySummary{
+			AccountID:      acc.ID,
+			AccountName:    acc.Name,
+			Description:    acc.Description,
+			ClosingBalance: m.balances[acc.ID],
+		})
+	}
+	return summaries, nil
 }
 
 func (m *mockFinanceRepo) FindWeeklyTransactions(accountID uint, start, end time.Time) ([]Transaction, error) {
@@ -42,7 +74,6 @@ func (m *mockFinanceRepo) FindWeeklyTransactions(accountID uint, start, end time
 }
 
 func (m *mockFinanceRepo) UpdateBalance(accountID uint, delta int64) error {
-	m.updateCalled = true
 	m.lastUpdateID = accountID
 	m.lastUpdateDiff = delta
 	if m.balances == nil {
@@ -53,7 +84,7 @@ func (m *mockFinanceRepo) UpdateBalance(accountID uint, delta int64) error {
 }
 
 func TestAddTransaction(t *testing.T) {
-	t.Run("DEBIT increments balance without concrete repo panic", func(t *testing.T) {
+	t.Run("DEBIT atomically creates tx and increments balance", func(t *testing.T) {
 		repo := &mockFinanceRepo{balances: map[uint]int64{1: 1000}}
 		svc := NewService(repo)
 
@@ -61,15 +92,15 @@ func TestAddTransaction(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if !repo.updateCalled || repo.lastUpdateID != 1 || repo.lastUpdateDiff != 500 {
-			t.Fatalf("unexpected UpdateBalance call: called=%v id=%d delta=%d", repo.updateCalled, repo.lastUpdateID, repo.lastUpdateDiff)
+		if repo.atomicCalls != 1 || repo.lastUpdateID != 1 || repo.lastUpdateDiff != 500 {
+			t.Fatalf("unexpected atomic call: calls=%d id=%d delta=%d", repo.atomicCalls, repo.lastUpdateID, repo.lastUpdateDiff)
 		}
 		if repo.balances[1] != 1500 {
 			t.Fatalf("balance = %d, want 1500", repo.balances[1])
 		}
 	})
 
-	t.Run("CREDIT decrements balance", func(t *testing.T) {
+	t.Run("CREDIT atomically decrements balance", func(t *testing.T) {
 		repo := &mockFinanceRepo{balances: map[uint]int64{2: 2000}}
 		svc := NewService(repo)
 
@@ -77,21 +108,24 @@ func TestAddTransaction(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if repo.lastUpdateDiff != -750 || repo.balances[2] != 1250 {
-			t.Fatalf("delta=%d balance=%d, want -750 and 1250", repo.lastUpdateDiff, repo.balances[2])
+		if repo.atomicCalls != 1 || repo.lastUpdateDiff != -750 || repo.balances[2] != 1250 {
+			t.Fatalf("calls=%d delta=%d balance=%d, want 1, -750, 1250", repo.atomicCalls, repo.lastUpdateDiff, repo.balances[2])
 		}
 	})
 
-	t.Run("CreateTransaction error prevents UpdateBalance", func(t *testing.T) {
-		repo := &mockFinanceRepo{createTxErr: errors.New("db insert failed")}
+	t.Run("atomic failure rolls back / does not update balance", func(t *testing.T) {
+		repo := &mockFinanceRepo{
+			balances:    map[uint]int64{1: 1000},
+			createTxErr: errors.New("db insert failed"),
+		}
 		svc := NewService(repo)
 
 		err := svc.AddTransaction(&Transaction{AccountID: 1, Type: "DEBIT", Amount: 100})
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}
-		if repo.updateCalled {
-			t.Fatal("UpdateBalance must not be called when CreateTransaction fails")
+		if repo.balances[1] != 1000 {
+			t.Fatalf("balance changed to %d on error, want 1000", repo.balances[1])
 		}
 	})
 }
@@ -116,6 +150,12 @@ func TestWeeklyReportsAndSummary(t *testing.T) {
 	summaries, err := svc.GetWeeklySummary()
 	if err != nil {
 		t.Fatalf("GetWeeklySummary error: %v", err)
+	}
+	if repo.batchSummaryCalls != 1 {
+		t.Fatalf("GetAccountsWithBalances calls = %d, want 1", repo.batchSummaryCalls)
+	}
+	if repo.getBalanceCalls != 0 {
+		t.Fatalf("GetBalance calls = %d, want 0 (N+1 eliminated)", repo.getBalanceCalls)
 	}
 	if len(summaries) != 2 || summaries[0].AccountName != "Kas Umum" || summaries[0].ClosingBalance != 10000 {
 		t.Fatalf("unexpected summaries: %+v", summaries)

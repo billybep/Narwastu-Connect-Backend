@@ -10,6 +10,7 @@ type Repository interface {
 	FindBirthdaysInRange(start, end time.Time) ([]Member, error)
 	CreateMember(member *Member) error
 	FindAllMembers() ([]Member, error)
+	FindMembersPaginated(page, limit int) ([]Member, int64, error)
 	FindMemberByID(id uint) (*Member, error)
 	UpdateMember(member *Member) error
 	DeleteMember(id uint) error
@@ -31,6 +32,23 @@ func (r *repository) FindAllMembers() ([]Member, error) {
 		Order("full_name ASC").
 		Find(&members).Error
 	return members, err
+}
+
+func (r *repository) FindMembersPaginated(page, limit int) ([]Member, int64, error) {
+	var total int64
+	if err := r.db.Model(&Member{}).Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	var members []Member
+	offset := (page - 1) * limit
+	err := r.db.
+		Preload("Site").
+		Order("full_name ASC").
+		Limit(limit).
+		Offset(offset).
+		Find(&members).Error
+	return members, total, err
 }
 
 func (r *repository) FindMemberByID(id uint) (*Member, error) {

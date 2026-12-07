@@ -8,6 +8,7 @@ type Service interface {
 	GetWeeklyBirthdays() ([]Member, error)
 	CreateMember(member *Member) error
 	GetAllMembers() ([]Member, error)
+	GetMembersPaginated(page, limit int) ([]Member, int64, error)
 	GetMemberByID(id uint) (*Member, error)
 	UpdateMember(id uint, data *Member) (*Member, error)
 	DeleteMember(id uint) error
@@ -26,6 +27,19 @@ func NewService(repo Repository) Service {
 
 func (s *service) GetAllMembers() ([]Member, error) {
 	return s.repo.FindAllMembers()
+}
+
+func (s *service) GetMembersPaginated(page, limit int) ([]Member, int64, error) {
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	return s.repo.FindMembersPaginated(page, limit)
 }
 
 func (s *service) GetMemberByID(id uint) (*Member, error) {

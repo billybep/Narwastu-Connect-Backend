@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func setMinimalRequiredEnv(t *testing.T) {
 	t.Helper()
@@ -108,4 +111,52 @@ func TestLoadDBFallbackAndFlags(t *testing.T) {
 	if cfgZero.DB.AutoMigrate {
 		t.Fatal("DB.AutoMigrate = true, want false when DB_AUTO_MIGRATE=0")
 	}
+}
+
+func TestLoadDBPoolConfig(t *testing.T) {
+	t.Run("default pool settings", func(t *testing.T) {
+		setMinimalRequiredEnv(t)
+
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load() unexpected error: %v", err)
+		}
+		if cfg.DB.MaxOpenConns != 25 || cfg.DB.MaxIdleConns != 10 {
+			t.Fatalf("unexpected pool conns: open=%d idle=%d", cfg.DB.MaxOpenConns, cfg.DB.MaxIdleConns)
+		}
+		if cfg.DB.ConnMaxLifetime != 30*time.Minute || cfg.DB.ConnMaxIdleTime != 5*time.Minute {
+			t.Fatalf("unexpected pool durations: life=%v idle=%v", cfg.DB.ConnMaxLifetime, cfg.DB.ConnMaxIdleTime)
+		}
+	})
+
+	t.Run("valid pool overrides", func(t *testing.T) {
+		setMinimalRequiredEnv(t)
+		t.Setenv("DB_MAX_OPEN_CONNS", "50")
+		t.Setenv("DB_MAX_IDLE_CONNS", "15")
+		t.Setenv("DB_CONN_MAX_LIFETIME", "1h")
+		t.Setenv("DB_CONN_MAX_IDLE_TIME", "10m")
+
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load() unexpected error: %v", err)
+		}
+		if cfg.DB.MaxOpenConns != 50 || cfg.DB.MaxIdleConns != 15 ||
+			cfg.DB.ConnMaxLifetime != time.Hour || cfg.DB.ConnMaxIdleTime != 10*time.Minute {
+			t.Fatalf("unexpected pool config: %+v", cfg.DB)
+		}
+	})
+
+	t.Run("invalid pool overrides rejected", func(t *testing.T) {
+		setMinimalRequiredEnv(t)
+		t.Setenv("DB_MAX_OPEN_CONNS", "0")
+		if _, err := Load(); err == nil {
+			t.Fatal("expected error for DB_MAX_OPEN_CONNS=0")
+		}
+
+		setMinimalRequiredEnv(t)
+		t.Setenv("DB_CONN_MAX_LIFETIME", "not-a-duration")
+		if _, err := Load(); err == nil {
+			t.Fatal("expected error for invalid DB_CONN_MAX_LIFETIME")
+		}
+	})
 }
