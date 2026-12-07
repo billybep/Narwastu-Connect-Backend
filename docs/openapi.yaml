@@ -1,0 +1,1720 @@
+openapi: 3.0.3
+info:
+  title: Narwastu Connect Backend API
+  version: 1.1.14
+  description: |
+    Truthful contract documentation for all live v1 endpoints of Narwastu-Connect-Backend.
+
+    ### Authentication Schemes
+    - **UserBearerAuth**: HS256 JWT issued via `/auth/google/callback` or `/auth/mobile`, signed with `JWT_SECRET`.
+    - **AdminBearerAuth**: HS256 JWT issued via `/admin/login`, signed with `JWT_ADMIN_SECRET`.
+
+    ### Backward Compatibility & Security Audit Notice
+    Legacy routes marked **[Legacy Public v1 - Security Audited]** remain unauthenticated in v1 so active frontend clients continue operating without disruption while `[SECURITY-AUDIT]` logs observe traffic ahead of Phase B enforcement.
+
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+  - url: https://narwastu-connect-backend-production.up.railway.app
+    description: Production server
+
+tags:
+  - name: Health
+  - name: Auth
+  - name: Verse
+  - name: Events
+  - name: Members
+  - name: Sermons
+  - name: Schedules
+  - name: Finance
+  - name: Organization
+  - name: Warta Jemaat
+  - name: Admin Auth & Management
+  - name: Admin Events
+  - name: Admin Finance
+  - name: Admin Schedules
+  - name: Admin Organization
+  - name: Admin Dashboard
+
+components:
+  securitySchemes:
+    UserBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: User JWT signed with HS256 (`JWT_SECRET`).
+    AdminBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Admin JWT signed with HS256 (`JWT_ADMIN_SECRET`).
+
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          example: invalid request
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+
+    User:
+      type: object
+      properties:
+        ID:
+          type: integer
+        Provider:
+          type: string
+          example: google
+        ProviderID:
+          type: string
+        email:
+          type: string
+          format: email
+        Name:
+          type: string
+          nullable: true
+        AvatarURL:
+          type: string
+          nullable: true
+        CreatedAt:
+          type: string
+          format: date-time
+        UpdatedAt:
+          type: string
+          format: date-time
+
+    UserClaims:
+      type: object
+      properties:
+        user_id:
+          type: integer
+        email:
+          type: string
+        exp:
+          type: integer
+        iat:
+          type: integer
+
+    Verse:
+      type: object
+      properties:
+        id:
+          type: integer
+        verseReference:
+          type: string
+          example: Yohanes 3:16
+        verseText:
+          type: string
+        likes:
+          type: integer
+          format: int64
+        shares:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+
+    Event:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        dateTime:
+          type: string
+          format: date-time
+        location:
+          type: string
+        description:
+          type: string
+        imageUrl:
+          type: string
+        deletedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    MemberSummaryItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        fullName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        site:
+          type: string
+        photoUrl:
+          type: string
+        isActive:
+          type: boolean
+        baptismDate:
+          type: string
+          format: date-time
+          nullable: true
+
+    MemberDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+        nik:
+          type: string
+          nullable: true
+        fullName:
+          type: string
+        familyName:
+          type: string
+        placeOfBirth:
+          type: string
+        dateOfBirth:
+          type: string
+          example: "1995-08-17"
+        gender:
+          type: string
+        address:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+        baptismDate:
+          type: string
+          format: date-time
+          nullable: true
+        site:
+          type: string
+        maritalStatus:
+          type: string
+        photoUrl:
+          type: string
+        isActive:
+          type: boolean
+
+    PaginationMeta:
+      type: object
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+          format: int64
+        total_pages:
+          type: integer
+          format: int64
+
+    ServiceSchedule:
+      type: object
+      properties:
+        id:
+          type: integer
+        date:
+          type: string
+          format: date-time
+        leader:
+          type: string
+        singers:
+          type: array
+          items: {}
+        tambourines:
+          type: array
+          items: {}
+        banners:
+          type: array
+          items: {}
+        musicians:
+          type: array
+          items: {}
+        multimedia:
+          type: array
+          items: {}
+        collectors:
+          type: array
+          items: {}
+        worshipGroups:
+          type: array
+          items: {}
+        deleted_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    Account:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    Transaction:
+      type: object
+      properties:
+        id:
+          type: integer
+        account_id:
+          type: integer
+        date:
+          type: string
+          format: date-time
+        type:
+          type: string
+          enum: [DEBIT, CREDIT]
+          description: "Note: in admin finance service, DEBIT=income (+balance) and CREDIT=expense (-balance)."
+        amount:
+          type: integer
+          format: int64
+        description:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    WeeklySummary:
+      type: object
+      properties:
+        account_id:
+          type: integer
+        account:
+          type: string
+        description:
+          type: string
+        closing_balance:
+          type: integer
+          format: int64
+
+    Organization:
+      type: object
+      properties:
+        id:
+          type: integer
+        category:
+          type: string
+        jabatan:
+          type: string
+        nama:
+          type: string
+        quote:
+          type: string
+        profilePic:
+          type: string
+        deletedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    WartaJemaat:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        url:
+          type: string
+        year:
+          type: integer
+        month:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+
+    AdminUser:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        phone_number:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [system_administrator, administrator, member, guest]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Health check (skipped by rate limiter)
+      responses:
+        "200":
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  /auth/google/login:
+    get:
+      tags: [Auth]
+      summary: Redirect to Google OAuth2 consent screen and set oauthstate cookie
+      responses:
+        "307":
+          description: Temporary redirect to Google OAuth2
+
+  /auth/google/callback:
+    get:
+      tags: [Auth]
+      summary: Exchange Google OAuth2 callback code for user JWT
+      parameters:
+        - in: query
+          name: state
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: code
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Authenticated user & JWT
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                  user:
+                    $ref: "#/components/schemas/User"
+        "400":
+          description: Invalid OAuth state or exchange error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/signout:
+    post:
+      tags: [Auth]
+      summary: Stateless signout
+      responses:
+        "204":
+          description: Signed out
+
+  /auth/mobile:
+    post:
+      tags: [Auth]
+      summary: Mobile login using Google or Firebase ID token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, id_token]
+              properties:
+                provider:
+                  type: string
+                  enum: [google, firebase]
+                id_token:
+                  type: string
+      responses:
+        "200":
+          description: Authenticated user & JWT
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                  user:
+                    $ref: "#/components/schemas/User"
+        "400":
+          description: Missing or unsupported provider
+        "401":
+          description: Invalid ID token
+
+  /verse/latest:
+    get:
+      tags: [Verse]
+      summary: Get latest verse of the day (cached 30s)
+      responses:
+        "200":
+          description: Latest verse wrapped in Response envelope
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Verse"
+        "404":
+          description: No verse found
+
+  /verse:
+    post:
+      tags: [Verse]
+      summary: "[Legacy Public v1 - Security Audited] Create a new verse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [verseReference, verseText]
+              properties:
+                verseReference:
+                  type: string
+                verseText:
+                  type: string
+      responses:
+        "201":
+          description: Verse created
+        "400":
+          description: Validation error
+
+  /events:
+    get:
+      tags: [Events]
+      summary: List all active events
+      responses:
+        "200":
+          description: Array of events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Event"
+
+  /events/weekly:
+    get:
+      tags: [Events]
+      summary: List events for the current week
+      responses:
+        "200":
+          description: Array of weekly events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Event"
+
+  /events/{id}:
+    get:
+      tags: [Events]
+      summary: Get event by ID
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Event detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Event"
+        "404":
+          description: Event not found
+
+  /schedules:
+    get:
+      tags: [Schedules]
+      summary: List all service schedules
+      responses:
+        "200":
+          description: Array of schedules
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ServiceSchedule"
+    post:
+      tags: [Schedules]
+      summary: "[Legacy Public v1 - Security Audited] Create a service schedule"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceSchedule"
+      responses:
+        "201":
+          description: Schedule created
+        "400":
+          description: Invalid payload
+
+  /schedules/latest:
+    get:
+      tags: [Schedules]
+      summary: Get latest service schedule
+      responses:
+        "200":
+          description: Latest schedule
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceSchedule"
+        "404":
+          description: No schedule found
+
+  /schedules/{date}:
+    get:
+      tags: [Schedules]
+      summary: Get service schedule by date (YYYY-MM-DD)
+      parameters:
+        - in: path
+          name: date
+          required: true
+          schema:
+            type: string
+            example: "2026-12-06"
+      responses:
+        "200":
+          description: Schedule for requested date
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceSchedule"
+        "400":
+          description: Invalid date format
+        "404":
+          description: Schedule not found
+
+  /warta/upload:
+    post:
+      tags: [Warta Jemaat]
+      summary: "[Legacy Public v1 - Security Audited] Upload Warta Jemaat PDF/image (max 20 MB)"
+      description: Accepts `.pdf`, `.jpg`, `.jpeg`, `.png`, `.webp` validated via magic-bytes (`http.DetectContentType`).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Uploaded Warta record
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/WartaJemaat"
+        "400":
+          description: Missing, oversized, or invalid file type
+
+  /warta/latest:
+    get:
+      tags: [Warta Jemaat]
+      summary: Get latest Warta Jemaat (cached 60s)
+      responses:
+        "200":
+          description: Latest Warta record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WartaJemaat"
+        "404":
+          description: No warta found
+
+  /birthday/weekly:
+    get:
+      tags: [Members]
+      summary: Get congregation birthdays in the current week
+      responses:
+        "200":
+          description: Weekly birthdays array
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    birthDate:
+                      type: string
+                      example: "1995-08-17"
+                    familyName:
+                      type: string
+                    site:
+                      type: string
+                    photoUrl:
+                      type: string
+
+  /members:
+    get:
+      tags: [Members]
+      summary: "[Legacy Public v1 - Security Audited] List members (raw array by default; paginated when ?page or ?limit supplied)"
+      parameters:
+        - in: query
+          name: page
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Raw array (v1 default) or paginated object (opt-in)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: array
+                    items:
+                      $ref: "#/components/schemas/MemberSummaryItem"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/MemberSummaryItem"
+                      meta:
+                        $ref: "#/components/schemas/PaginationMeta"
+    post:
+      tags: [Members]
+      summary: "[Legacy Public v1 - Security Audited] Create member"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fullName, dateOfBirth, siteId]
+              properties:
+                fullName:
+                  type: string
+                dateOfBirth:
+                  type: string
+                  example: "1995-08-17"
+                familyName:
+                  type: string
+                siteId:
+                  type: integer
+                gender:
+                  type: string
+                address:
+                  type: string
+                phone:
+                  type: string
+                photoUrl:
+                  type: string
+      responses:
+        "201":
+          description: Member created
+        "400":
+          description: Invalid body or date format
+
+  /members/{id}:
+    get:
+      tags: [Members]
+      summary: "[Legacy Public v1 - Security Audited] Get member by ID"
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Member detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberDetail"
+        "404":
+          description: Member not found
+    put:
+      tags: [Members]
+      summary: "[Legacy Public v1 - Security Audited] Update member"
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fullName:
+                  type: string
+                familyName:
+                  type: string
+                placeOfBirth:
+                  type: string
+                dateOfBirth:
+                  type: string
+                  example: "1995-08-17"
+                gender:
+                  type: string
+                address:
+                  type: string
+                phone:
+                  type: string
+                email:
+                  type: string
+                baptismDate:
+                  type: string
+                  example: "2010-05-01"
+                siteId:
+                  type: integer
+                maritalStatus:
+                  type: string
+                photoUrl:
+                  type: string
+                isActive:
+                  type: boolean
+      responses:
+        "200":
+          description: Member updated
+        "400":
+          description: Invalid ID or date format
+    delete:
+      tags: [Members]
+      summary: "[Legacy Public v1 - Security Audited] Soft delete member"
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Member soft deleted
+        "404":
+          description: Member not found
+
+  /members/{id}/avatar:
+    post:
+      tags: [Members]
+      summary: "[Legacy Public v1 - Security Audited] Upload member avatar (max 5 MB, jpg/png/webp)"
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Avatar uploaded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  photo_url:
+                    type: string
+        "400":
+          description: Invalid ID or invalid/oversized image file
+
+  /articles/weekly:
+    get:
+      tags: [Sermons]
+      summary: Get latest 8 sermon articles
+      responses:
+        "200":
+          description: Array of article summaries
+
+  /articles/monthly:
+    get:
+      tags: [Sermons]
+      summary: Get sermon articles for current month
+      responses:
+        "200":
+          description: Array of article summaries
+
+  /articles/yearly:
+    get:
+      tags: [Sermons]
+      summary: Get sermon articles for current year
+      responses:
+        "200":
+          description: Array of article summaries
+
+  /articles/{id}:
+    get:
+      tags: [Sermons]
+      summary: Get sermon article detail by ID
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Sermon article detail
+        "404":
+          description: Article not found
+
+  /api/auth/delete:
+    delete:
+      tags: [Auth]
+      security:
+        - UserBearerAuth: []
+      summary: Delete currently authenticated user account
+      responses:
+        "204":
+          description: Account deleted
+        "401":
+          description: Unauthorized
+
+  /api/me:
+    get:
+      tags: [Auth]
+      security:
+        - UserBearerAuth: []
+      summary: Get claims from current User JWT
+      responses:
+        "200":
+          description: Current JWT claims
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserClaims"
+        "401":
+          description: Unauthorized
+
+  /api/verse/{id}/like:
+    post:
+      tags: [Verse]
+      security:
+        - UserBearerAuth: []
+      summary: Like a verse (once per user; invalidates verse cache)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Verse liked
+        "400":
+          description: Already liked or invalid ID
+        "401":
+          description: Unauthorized
+
+  /api/verse/{id}/share:
+    post:
+      tags: [Verse]
+      security:
+        - UserBearerAuth: []
+      summary: Increment share count for a verse (invalidates verse cache)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Verse shared
+        "404":
+          description: Verse not found
+
+  /api/events:
+    post:
+      tags: [Events]
+      security:
+        - UserBearerAuth: []
+      summary: Create event (User JWT)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Event"
+      responses:
+        "201":
+          description: Event created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Event"
+
+  /api/events/{id}:
+    put:
+      tags: [Events]
+      security:
+        - UserBearerAuth: []
+      summary: Update event (User JWT)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Event"
+      responses:
+        "200":
+          description: Event updated
+    delete:
+      tags: [Events]
+      security:
+        - UserBearerAuth: []
+      summary: Delete event (User JWT)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Event deleted
+
+  /api/accounts:
+    get:
+      tags: [Finance]
+      security:
+        - UserBearerAuth: []
+      summary: List finance accounts
+      responses:
+        "200":
+          description: Array of accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Account"
+
+  /api/accounts/{id}/transactions:
+    get:
+      tags: [Finance]
+      security:
+        - UserBearerAuth: []
+      summary: List transactions for an account
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Array of transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Transaction"
+
+  /api/transactions:
+    post:
+      tags: [Finance]
+      security:
+        - UserBearerAuth: []
+      summary: Create finance transaction and atomically update account balance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Transaction"
+      responses:
+        "201":
+          description: Transaction created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transaction"
+
+  /api/accounts/{id}/balance:
+    get:
+      tags: [Finance]
+      security:
+        - UserBearerAuth: []
+      summary: Get current balance for an account
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Account balance
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  account_id:
+                    type: integer
+                  balance:
+                    type: integer
+                    format: int64
+
+  /api/reports/finance/weekly:
+    get:
+      tags: [Finance]
+      security:
+        - UserBearerAuth: []
+      summary: Get weekly finance report for account_id
+      parameters:
+        - in: query
+          name: account_id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Weekly finance report
+
+  /api/reports/finance/weekly/summary:
+    get:
+      tags: [Finance]
+      security:
+        - UserBearerAuth: []
+      summary: Get weekly balance summary across all accounts
+      responses:
+        "200":
+          description: Array of WeeklySummary
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WeeklySummary"
+
+  /api/reports/finance/weekly/accounts/{id}:
+    get:
+      tags: [Finance]
+      security:
+        - UserBearerAuth: []
+      summary: Get last week's transactions for an account
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Weekly range and transactions
+
+  /api/organization:
+    get:
+      tags: [Organization]
+      security:
+        - UserBearerAuth: []
+      summary: List all organization members
+      responses:
+        "200":
+          description: Array of organization items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Organization"
+    post:
+      tags: [Organization]
+      security:
+        - UserBearerAuth: []
+      summary: Create organization member
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Organization"
+      responses:
+        "201":
+          description: Created
+
+  /api/organization/{category}:
+    get:
+      tags: [Organization]
+      security:
+        - UserBearerAuth: []
+      summary: List organization members by category
+      parameters:
+        - in: path
+          name: category
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Array of organization items
+
+  /api/organization/{id}:
+    put:
+      tags: [Organization]
+      security:
+        - UserBearerAuth: []
+      summary: Update organization member
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Organization"
+      responses:
+        "200":
+          description: Updated
+    delete:
+      tags: [Organization]
+      security:
+        - UserBearerAuth: []
+      summary: Soft delete organization member
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /admin/login:
+    post:
+      tags: [Admin Auth & Management]
+      summary: Authenticate admin dashboard user and issue Admin JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        "200":
+          description: Admin JWT & user profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                  user:
+                    $ref: "#/components/schemas/AdminUser"
+        "401":
+          description: Invalid credentials
+
+  /admin/manage/create:
+    post:
+      tags: [Admin Auth & Management]
+      security:
+        - AdminBearerAuth: []
+      summary: Create admin account (service enforces creator role == system_administrator)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, role]
+              properties:
+                name:
+                  type: string
+                phone:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                role:
+                  type: string
+                  enum: [system_administrator, administrator, member, guest]
+      responses:
+        "201":
+          description: Admin created
+        "403":
+          description: Unauthorized role or duplicate email
+
+  /admin/manage/admins:
+    get:
+      tags: [Admin Auth & Management]
+      security:
+        - AdminBearerAuth: []
+      summary: List all admin accounts
+      responses:
+        "200":
+          description: Array of admin accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminUser"
+
+  /admin/list/events:
+    get:
+      tags: [Admin Events]
+      security:
+        - AdminBearerAuth: []
+      summary: List all events (any authenticated admin)
+      responses:
+        "200":
+          description: Array of events
+
+  /admin/list/events/{id}:
+    get:
+      tags: [Admin Events]
+      security:
+        - AdminBearerAuth: []
+      summary: Get event by ID (any authenticated admin)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Event detail
+        "404":
+          description: Not found
+
+  /admin/events:
+    post:
+      tags: [Admin Events]
+      security:
+        - AdminBearerAuth: []
+      summary: Create event (system_administrator or administrator)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Event"
+      responses:
+        "201":
+          description: Event created
+        "403":
+          description: Forbidden
+
+  /admin/events/{id}:
+    put:
+      tags: [Admin Events]
+      security:
+        - AdminBearerAuth: []
+      summary: Update event (system_administrator or administrator)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Event"
+      responses:
+        "200":
+          description: Event updated
+    delete:
+      tags: [Admin Events]
+      security:
+        - AdminBearerAuth: []
+      summary: Soft delete event (system_administrator or administrator)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Event deleted
+
+  /admin/report/finance/transactions/{accountID}:
+    get:
+      tags: [Admin Finance]
+      security:
+        - AdminBearerAuth: []
+      summary: List transactions for an account (any authenticated admin)
+      parameters:
+        - in: path
+          name: accountID
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Array of transactions
+
+  /admin/report/finance/summary:
+    get:
+      tags: [Admin Finance]
+      security:
+        - AdminBearerAuth: []
+      summary: Get weekly finance summary (any authenticated admin)
+      responses:
+        "200":
+          description: Array of WeeklySummary
+
+  /admin/finance/income:
+    post:
+      tags: [Admin Finance]
+      security:
+        - AdminBearerAuth: []
+      summary: Record income transaction atomically (system_administrator or administrator)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_id, amount]
+              properties:
+                account_id:
+                  type: integer
+                amount:
+                  type: integer
+                  format: int64
+                description:
+                  type: string
+      responses:
+        "201":
+          description: Income transaction created
+
+  /admin/finance/expense:
+    post:
+      tags: [Admin Finance]
+      security:
+        - AdminBearerAuth: []
+      summary: Record expense transaction atomically (system_administrator or administrator)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_id, amount]
+              properties:
+                account_id:
+                  type: integer
+                amount:
+                  type: integer
+                  format: int64
+                description:
+                  type: string
+      responses:
+        "201":
+          description: Expense transaction created
+
+  /admin/list/schedules:
+    get:
+      tags: [Admin Schedules]
+      security:
+        - AdminBearerAuth: []
+      summary: List schedules (any authenticated admin)
+      responses:
+        "200":
+          description: Array of schedules
+
+  /admin/list/schedules/{id}:
+    get:
+      tags: [Admin Schedules]
+      security:
+        - AdminBearerAuth: []
+      summary: Get schedule by ID (any authenticated admin)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Schedule detail
+
+  /admin/schedules:
+    post:
+      tags: [Admin Schedules]
+      security:
+        - AdminBearerAuth: []
+      summary: Create schedule (system_administrator or administrator)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceSchedule"
+      responses:
+        "201":
+          description: Schedule created
+
+  /admin/schedules/{id}:
+    put:
+      tags: [Admin Schedules]
+      security:
+        - AdminBearerAuth: []
+      summary: Update schedule (system_administrator or administrator)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceSchedule"
+      responses:
+        "200":
+          description: Schedule updated
+    delete:
+      tags: [Admin Schedules]
+      security:
+        - AdminBearerAuth: []
+      summary: Soft delete schedule (system_administrator or administrator)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Schedule deleted
+
+  /admin/organization:
+    post:
+      tags: [Admin Organization]
+      security:
+        - AdminBearerAuth: []
+      summary: Create organization entry (system_administrator or administrator)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Organization"
+      responses:
+        "201":
+          description: Created
+    get:
+      tags: [Admin Organization]
+      security:
+        - AdminBearerAuth: []
+      summary: List organization entries (system_administrator or administrator)
+      responses:
+        "200":
+          description: Array of organization entries
+
+  /admin/organization/{id}:
+    get:
+      tags: [Admin Organization]
+      security:
+        - AdminBearerAuth: []
+      summary: Get organization entry by ID
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Organization entry
+    put:
+      tags: [Admin Organization]
+      security:
+        - AdminBearerAuth: []
+      summary: Update organization entry
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Organization"
+      responses:
+        "200":
+          description: Updated
+    delete:
+      tags: [Admin Organization]
+      security:
+        - AdminBearerAuth: []
+      summary: Soft delete organization entry
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Soft deleted
+
+  /admin/organization/{id}/upload:
+    post:
+      tags: [Admin Organization]
+      security:
+        - AdminBearerAuth: []
+      summary: Upload organization photo (max 5 MB, jpg/png/webp)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Uploaded organization photo URL
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  profile_url:
+                    type: string
+        "400":
+          description: Invalid ID or invalid/oversized image file
+
+  /admin/dashboard:
+    get:
+      tags: [Admin Dashboard]
+      security:
+        - AdminBearerAuth: []
+      summary: Get dashboard stats, 6-month finance trend, today's schedule (WITA), and recent admins
+      responses:
+        "200":
+          description: Dashboard payload
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stats:
+                    type: object
+                    properties:
+                      jemaat:
+                        type: integer
+                        format: int64
+                      jemaatAktif:
+                        type: integer
+                        format: int64
+                      totalKeuangan:
+                        type: number
+                      ibadahMingguIni:
+                        type: integer
+                        format: int64
+                  financeTrend:
+                    type: array
+                    items:
+                      type: object
+                  schedule:
+                    type: array
+                    items:
+                      type: object
+                  admins:
+                    type: array
+                    items:
+                      type: object
