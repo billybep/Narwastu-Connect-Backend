@@ -21,6 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - fix admin auth, hanya system_administrator CRUD admin
 
 -->
+## [1.1.14] - 2026-12-07
+### Added
+- Spesifikasi OpenAPI 3.0.3 (`docs/openapi.yaml`) yang mendokumentasikan seluruh 70 endpoint v1 aktual (`Public`, `/api/*`, `/admin/*`) beserta skema `UserBearerAuth` dan `AdminBearerAuth`
+- Dokumentasi proyek lengkap di `README.md` (arsitektur, quick start lokal & Docker, migrasi DB, testing, dan catatan deployment production) menggantikan catatan usang Cloudinary di `walkthrought.md`
+- Template environment variable di `.env.example` mencakup seluruh key env aplikasi, DB pool, JWT, OAuth, Firebase, Supabase, dan seeder tanpa kredensial asli
+- Architecture Decision Records (`docs/adr/README.md`, `ADR-0001` s/d `ADR-0003`) terkait phased security rollout, SQL migrations + `DB_AUTO_MIGRATE`, dan konvensi `DEBIT`/`CREDIT`
+
+### Fixed
+- Perbaiki typo tanggal rilis historis pada entri `1.1.9` di `CHANGELOG.md`
+
 ## [1.1.13] - 2026-12-07
 ### Added
 - Konfigurasi DB connection pooling (`DB_MAX_OPEN_CONNS`, `DB_MAX_IDLE_CONNS`, `DB_CONN_MAX_LIFETIME`, `DB_CONN_MAX_IDLE_TIME`) via `OpenDBWithPool`
@@ -74,7 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Get Jadwal Ibadah hari ini menampilkan hanya ibadah yang ada hari ini
 
-## [1.1.9] - 2025-20-24
+## [1.1.9] - 2025-10-24
 ### Fixed
 - Perbedaan jam server dan admin dashboard pada tampilan jadwal ibadah di dashboard
 - role error, admin tidak bisa tambah jadwal ibadah
