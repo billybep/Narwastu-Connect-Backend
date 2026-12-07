@@ -3,6 +3,7 @@ package main
 import (
 	"app/internal/auth"
 	myMiddleware "app/internal/middleware"
+	"app/internal/server"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -15,7 +16,7 @@ import (
 
 func newContractTestEcho(secret string) *echo.Echo {
 	e := echo.New()
-	configureMiddlewares(e)
+	server.ConfigureMiddlewares(e)
 
 	e.GET("/health", func(c echo.Context) error {
 		return c.JSON(http.StatusOK, map[string]string{"status": "ok"})

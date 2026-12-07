@@ -11,6 +11,18 @@ import (
 
 var DB *gorm.DB
 
+// OpenDB opens a PostgreSQL connection using the provided DSN and sets DB for legacy callers.
+func OpenDB(dsn string) (*gorm.DB, error) {
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+		return nil, fmt.Errorf("DB connect error: %w", err)
+	}
+
+	DB = db
+	log.Println("✅ Database [Narwastu Connect] connected")
+	return db, nil
+}
+
 func InitDB() {
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
@@ -24,11 +36,7 @@ func InitDB() {
 			os.Getenv("DB_SSLMODE"))
 	}
 
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
-	if err != nil {
-		log.Fatal("DB connect error:", err)
+	if _, err := OpenDB(dsn); err != nil {
+		log.Fatal(err)
 	}
-
-	DB = db
-	log.Println("✅ Database [Narwastu Connect] connected")
 }

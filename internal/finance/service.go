@@ -193,5 +193,5 @@ func (s *service) AddTransaction(tx *Transaction) error {
 	}
 
 	// update saldo akun
-	return s.repo.(*repository).UpdateBalance(tx.AccountID, delta)
+	return s.repo.UpdateBalance(tx.AccountID, delta)
 }

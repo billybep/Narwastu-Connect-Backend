@@ -1,30 +1,41 @@
 package auth
 
-import "app/pkg/repository"
+import (
+	"app/pkg/repository"
 
-type UserRepository struct{}
+	"gorm.io/gorm"
+)
 
-func NewUserRepository() *UserRepository { return &UserRepository{} }
+type UserRepository struct {
+	db *gorm.DB
+}
+
+func NewUserRepository(db *gorm.DB) *UserRepository {
+	if db == nil {
+		db = repository.DB
+	}
+	return &UserRepository{db: db}
+}
 
 func (r *UserRepository) FindByProvider(pid, provider string) (*User, error) {
 	var u User
-	if err := repository.DB.Where("provider = ? AND provider_id = ?", provider, pid).First(&u).Error; err != nil {
+	if err := r.db.Where("provider = ? AND provider_id = ?", provider, pid).First(&u).Error; err != nil {
 		return nil, err
 	}
 	return &u, nil
 }
 
 func (r *UserRepository) Create(u *User) error {
-	return repository.DB.Create(u).Error
+	return r.db.Create(u).Error
 }
 
 func (r *UserRepository) Save(u *User) error {
-	return repository.DB.Save(u).Error
+	return r.db.Save(u).Error
 }
 
 func (r *UserRepository) FindByEmail(email string) (*User, error) {
 	var u User
-	if err := repository.DB.Where("email = ?", email).First(&u).Error; err != nil {
+	if err := r.db.Where("email = ?", email).First(&u).Error; err != nil {
 		return nil, err
 	}
 	return &u, nil
@@ -32,5 +43,5 @@ func (r *UserRepository) FindByEmail(email string) (*User, error) {
 
 func (r *UserRepository) DeleteUser(userID uint) error {
 	// Cascade otomatis handle VerseLikes karena sudah ada OnDelete:CASCADE
-	return repository.DB.Delete(&User{}, userID).Error
+	return r.db.Delete(&User{}, userID).Error
 }
