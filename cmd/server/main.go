@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"time"
 
 	"app/internal/admin"
 	admindashboard "app/internal/admin/dashboard"
@@ -26,11 +27,40 @@ import (
 	supabase "app/internal/storage"
 
 	echoMiddleware "github.com/labstack/echo/v4/middleware"
+	"golang.org/x/time/rate"
 
 	"github.com/labstack/echo/v4"
 )
 
+func configureMiddlewares(e *echo.Echo) {
+	e.Use(echoMiddleware.Logger())
+	e.Use(echoMiddleware.Recover())
+	e.Use(echoMiddleware.Secure())
+	e.Use(echoMiddleware.RateLimiterWithConfig(echoMiddleware.RateLimiterConfig{
+		Skipper: func(c echo.Context) bool {
+			return c.Path() == "/health" || c.Request().URL.Path == "/health"
+		},
+		Store: echoMiddleware.NewRateLimiterMemoryStoreWithConfig(
+			echoMiddleware.RateLimiterMemoryStoreConfig{
+				Rate:      rate.Limit(20),
+				Burst:     60,
+				ExpiresIn: 3 * time.Minute,
+			},
+		),
+	}))
+	e.Use(echoMiddleware.CORSWithConfig(echoMiddleware.CORSConfig{
+		AllowOrigins: []string{"*"},
+		AllowMethods: []string{echo.GET, echo.POST, echo.PUT, echo.DELETE, echo.OPTIONS},
+		AllowHeaders: []string{"Content-Type", "Authorization"},
+	}))
+	e.Use(myMiddleware.NewSecurityAuditMiddleware(nil))
+}
+
 func main() {
+	if err := auth.ValidateJWTSecrets(); err != nil {
+		log.Fatal(err)
+	}
+
 	// Init DB
 	repository.InitDB()
 	if err := repository.DB.AutoMigrate(
@@ -110,13 +140,7 @@ func main() {
 
 	// Init Echo
 	e := echo.New()
-	e.Use(echoMiddleware.Logger())
-	e.Use(echoMiddleware.Recover())
-	e.Use(echoMiddleware.CORSWithConfig(echoMiddleware.CORSConfig{
-		AllowOrigins: []string{"*"},
-		AllowMethods: []string{echo.GET, echo.POST, echo.PUT, echo.DELETE, echo.OPTIONS},
-		AllowHeaders: []string{"Content-Type", "Authorization"},
-	}))
+	configureMiddlewares(e)
 
 	// ========================
 	// 📌 Public Routes
@@ -220,7 +244,6 @@ func main() {
 	// Untuk admin kita pisahkan prefix /admin
 	// dan group ini TIDAK menggunakan JWT global, karena login pakai 2FA dulu
 	adminGroup := e.Group("/admin")
-	adminGroup.POST("/login", adminH.Login)
 
 	admin.RegisterRoutes(adminGroup, adminH)
 

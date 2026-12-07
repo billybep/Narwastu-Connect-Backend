@@ -12,6 +12,10 @@ import (
 func JWTMiddleware(secret string) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
+			if strings.TrimSpace(secret) == "" {
+				return echo.NewHTTPError(http.StatusUnauthorized, "invalid token")
+			}
+
 			authHeader := c.Request().Header.Get("Authorization")
 			if authHeader == "" {
 				return echo.NewHTTPError(http.StatusUnauthorized, "missing token")
@@ -25,16 +29,22 @@ func JWTMiddleware(secret string) echo.MiddlewareFunc {
 			tokenStr := parts[1]
 			claims := &auth.JWTClaims{}
 
-			token, err := jwt.ParseWithClaims(tokenStr, claims, func(t *jwt.Token) (interface{}, error) {
-				return []byte(secret), nil
-			})
+			token, err := jwt.ParseWithClaims(
+				tokenStr,
+				claims,
+				func(t *jwt.Token) (interface{}, error) {
+					return []byte(secret), nil
+				},
+				jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+			)
 			if err != nil || !token.Valid {
 				return echo.NewHTTPError(http.StatusUnauthorized, "invalid token")
 			}
 
-			// simpan userID dan email ke context
+			// simpan userID, email, dan claims ke context
 			c.Set("userID", claims.UserID)
 			c.Set("email", claims.Email)
+			c.Set("claims", claims)
 
 			return next(c)
 		}

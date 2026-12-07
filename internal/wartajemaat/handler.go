@@ -1,6 +1,8 @@
 package wartajemaat
 
 import (
+	supabase "app/internal/storage"
+	"errors"
 	"net/http"
 
 	"github.com/labstack/echo/v4"
@@ -39,6 +41,9 @@ func (h *Handler) UploadWartaJemaat(c echo.Context) error {
 
 	record, err := h.service.UploadWarta(src, file)
 	if err != nil {
+		if errors.Is(err, supabase.ErrInvalidUpload) {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
+		}
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 	}
 

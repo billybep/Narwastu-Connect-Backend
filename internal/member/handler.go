@@ -2,6 +2,7 @@ package member
 
 import (
 	supabase "app/internal/storage"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -262,14 +263,6 @@ func (h *Handler) UploadAvatar(c echo.Context) error {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "member has been soft deleted"})
 	}
 
-	// ✅ Hapus file lama di Supabase (jika ada)
-	if member.PhotoURL != "" {
-		if err := h.supabaseClient.DeleteFile(member.PhotoURL); err != nil {
-			// Jangan blok proses upload, hanya log warning
-			fmt.Printf("[WARN] gagal hapus avatar lama: %v\n", err)
-		}
-	}
-
 	// ✅ Ambil file baru dari form
 	file, fileHeader, err := c.Request().FormFile("file")
 	if err != nil {
@@ -277,15 +270,26 @@ func (h *Handler) UploadAvatar(c echo.Context) error {
 	}
 	defer file.Close()
 
-	// ✅ Upload avatar baru ke Supabase
+	// ✅ Upload avatar baru ke Supabase terlebih dahulu sebelum hapus yang lama
 	url, err := h.supabaseClient.UploadAvatar(file, fileHeader, uint(id))
 	if err != nil {
+		if errors.Is(err, supabase.ErrInvalidUpload) {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
+		}
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 	}
 
 	// ✅ Update URL avatar di database
 	if err := h.service.UpdateMemberAvatar(uint(id), url); err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+	}
+
+	// ✅ Hapus file lama di Supabase setelah upload dan update DB berhasil
+	if member.PhotoURL != "" {
+		if err := h.supabaseClient.DeleteFile(member.PhotoURL); err != nil {
+			// Jangan blok proses upload, hanya log warning
+			fmt.Printf("[WARN] gagal hapus avatar lama: %v\n", err)
+		}
 	}
 
 	return c.JSON(http.StatusOK, map[string]interface{}{

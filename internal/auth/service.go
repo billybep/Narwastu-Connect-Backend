@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -85,7 +86,10 @@ func (s *AuthService) HandleFirebaseIDToken(idToken string) (*User, error) {
 }
 
 func (s *AuthService) GenerateJWT(u *User) (string, error) {
-	secret := []byte(os.Getenv("JWT_SECRET"))
+	secret := os.Getenv("JWT_SECRET")
+	if strings.TrimSpace(secret) == "" {
+		return "", errors.New("JWT_SECRET is not configured")
+	}
 
 	claims := &JWTClaims{
 		UserID: u.ID,

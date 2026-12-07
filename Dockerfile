@@ -17,11 +17,15 @@ FROM alpine:3.20
 
 WORKDIR /app
 
-# install CA certificates untuk HTTPS
-RUN apk add --no-cache ca-certificates
+# install CA certificates untuk HTTPS dan buat user non-root
+RUN apk add --no-cache ca-certificates \
+    && addgroup -S appgroup \
+    && adduser -S appuser -G appgroup
 
-# copy hasil build dari stage builder
-COPY --from=builder /bin/server /app/server
+# copy hasil build dari stage builder dengan kepemilikan non-root
+COPY --from=builder --chown=appuser:appgroup /bin/server /app/server
+
+USER appuser
 
 EXPOSE 8080
 CMD ["/app/server"]
