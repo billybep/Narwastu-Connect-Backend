@@ -21,6 +21,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - fix admin auth, hanya system_administrator CRUD admin
 
 -->
+## [1.1.11] - 2026-12-07
+### Added
+- Unit tests dan API v1 contract tests (`cmd/server`, `internal/auth`, `internal/middleware`, `internal/storage`, `internal/admin`)
+- Non-blocking security audit logging middleware untuk route publik sensitif
+- Antigravity workspace skills (`.agents/skills/`) dengan aturan Strict Backward Compatibility API v1
+
+### Security
+- Wajibkan algoritma `HS256` pada seluruh parser JWT dan fail-fast check `JWT_SECRET` & `JWT_ADMIN_SECRET` saat startup
+- Validasi batas ukuran, allowlist ekstensi, dan MIME magic-bytes (`http.DetectContentType`) pada upload Supabase Storage
+- Pasang Echo security headers (`Secure`), rate limiter per IP (skip `/health`), dan flag `Secure` kondisional pada cookie `oauthstate`
+- Hardening `Dockerfile` dengan non-root user (`appuser`) dan pindahkan kredensial `internal/admin/seeder.go` ke environment variable
+
+### Fixed
+- Perbaiki `GET /api/me` agar menerima `claims` valid dari `JWTMiddleware`
+- Perbaiki unsafe type assertion pada `DeleteMyAccount` dan hapus duplikasi route `POST /admin/login` serta dead code JWT middleware
+- Urutkan upload file baru sebelum penghapusan file lama di Supabase Storage
+
 ## [1.1.10] - DATE
 ### Fixed
 - Get Jadwal Ibadah hari ini menampilkan hanya ibadah yang ada hari ini
