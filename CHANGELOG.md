@@ -21,6 +21,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - fix admin auth, hanya system_administrator CRUD admin
 
 -->
+## [1.1.13] - 2026-12-07
+### Added
+- Konfigurasi DB connection pooling (`DB_MAX_OPEN_CONNS`, `DB_MAX_IDLE_CONNS`, `DB_CONN_MAX_LIFETIME`, `DB_CONN_MAX_IDLE_TIME`) via `OpenDBWithPool`
+- Migrasi index performa PostgreSQL (`migrations/000002_add_performance_indexes.{up,down}.sql`) untuk `transactions`, `balances`, `events`, `members`, dan `warta_jemaats`
+- Pagination opt-in (`?page=&limit=`) pada `GET /members` dengan default response array v1 tetap dipertahankan
+- Thread-safe generic TTL cache (`internal/cache`) untuk `GET /verse/latest` (30s) dan `GET /warta/latest` (60s) dengan auto-invalidation saat write
+- Graceful shutdown (`SIGINT`/`SIGTERM`, 10s timeout) dan structured JSON logging (`log/slog`) di `cmd/server/main.go`
+- Unit & concurrency tests (`internal/cache`, `internal/finance/admin`, `internal/member`, plus tambahan test di `internal/config`, `internal/finance`, dan `internal/auth`)
+
+### Changed
+- Transaksi finance (`AddTransaction`, `CreateIncome`, `CreateExpense`) kini atomik dalam `db.Transaction` dengan SQL `balance = balance + ?`
+- Hilangkan N+1 query pada `GetWeeklySummary` (user & admin) menggunakan single `LEFT JOIN` query (`GetAccountsWithBalances`)
+- Ganti `http.Get` & `oauth2.NoContext` di `internal/auth/service.go` dengan `http.NewRequestWithContext` dan timeout 10 detik
+
+### Fixed
+- Perbaiki unsafe type assertion `c.Get("userID").(uint)` pada `LikeVerse` di `internal/verse/handler.go`
+
 ## [1.1.12] - 2026-12-07
 ### Added
 - Centralized startup configuration di `internal/config` (`DB_AUTO_MIGRATE` default `true` untuk backward compatibility)

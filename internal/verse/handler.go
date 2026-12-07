@@ -81,7 +81,10 @@ func (h *VerseHandler) LikeVerse(c echo.Context) error {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid verse id"})
 	}
 
-	userID := c.Get("userID").(uint)
+	userID, ok := c.Get("userID").(uint)
+	if !ok || userID == 0 {
+		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+	}
 
 	// FIX: param dibalik, userID dulu, verseID setelahnya
 	if err := h.svc.LikeVerse(userID, uint(verseID)); err != nil {

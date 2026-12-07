@@ -57,10 +57,6 @@ func (s *service) CreateExpense(accountID uint, amount int64, description string
 
 // === PRIVATE: add transaction + update balance ===
 func (s *service) addTransaction(tx *finance.Transaction) error {
-	if err := s.repo.CreateTransaction(tx); err != nil {
-		return err
-	}
-
 	var delta int64
 	switch tx.Type {
 	case "DEBIT":
@@ -69,7 +65,7 @@ func (s *service) addTransaction(tx *finance.Transaction) error {
 		delta = -tx.Amount
 	}
 
-	return s.repo.UpdateBalance(tx.AccountID, delta)
+	return s.repo.CreateTransactionAndUpdateBalance(tx, delta)
 }
 
 // === GET TRANSAKSI PER ACCOUNT ===
@@ -79,25 +75,5 @@ func (s *service) GetTransactionsByAccount(accountID uint) ([]finance.Transactio
 
 // === GET WEEKLY SUMMARY ===
 func (s *service) GetWeeklySummary() ([]finance.WeeklySummary, error) {
-	accounts, err := s.repo.GetAccounts()
-	if err != nil {
-		return nil, err
-	}
-
-	var summaries []finance.WeeklySummary
-	for _, acc := range accounts {
-		balance, err := s.repo.GetBalance(acc.ID)
-		if err != nil {
-			return nil, err
-		}
-
-		summaries = append(summaries, finance.WeeklySummary{
-			AccountID:      acc.ID,
-			AccountName:    acc.Name,
-			Description:    acc.Description,
-			ClosingBalance: balance,
-		})
-	}
-
-	return summaries, nil
+	return s.repo.GetAccountsWithBalances()
 }
