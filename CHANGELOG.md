@@ -21,6 +21,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - fix admin auth, hanya system_administrator CRUD admin
 
 -->
+## [1.1.12] - 2026-12-07
+### Added
+- Centralized startup configuration di `internal/config` (`DB_AUTO_MIGRATE` default `true` untuk backward compatibility)
+- Baseline PostgreSQL migrations (`migrations/000001_init_schema.{up,down}.sql` + `migrations/README.md`) untuk seluruh 15 tabel GORM
+- Route snapshot test (`internal/server/routes_test.go`) yang mengunci seluruh route API v1 serta unit tests untuk `internal/config`, `internal/finance`, dan `internal/admin`
+
+### Changed
+- Pecah `cmd/server/main.go` menjadi thin entrypoint dengan wiring DI dan router terpusat di `internal/server/`
+- Hapus ketergantungan global `repository.DB` pada `internal/auth` dan `internal/verse`, serta tambahkan constructor eksplisit (`OpenDB`, `NewFirebaseClient`, `NewGoogleOAuthConfigFrom`)
+- Rapikan `go.mod` dan `go.sum` (`go mod tidy`, hapus `gin` tak terpakai) dan standarkan `internal/sermon/services.go` menjadi `service.go`
+
+### Fixed
+- Hapus concrete type assertion `s.repo.(*repository)` di `internal/finance/service.go`
+- Anchor `.gitignore` dari `config` menjadi `/config/` agar `internal/config/` ter-track oleh Git sementara `/config/` tetap ter-ignore
+
 ## [1.1.11] - 2026-12-07
 ### Added
 - Unit tests dan API v1 contract tests (`cmd/server`, `internal/auth`, `internal/middleware`, `internal/storage`, `internal/admin`)
