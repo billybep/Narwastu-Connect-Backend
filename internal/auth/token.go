@@ -1,13 +1,13 @@
 package auth
 
 import (
+	"errors"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 )
-
-var adminSecret = []byte(os.Getenv("JWT_ADMIN_SECRET"))
 
 type AdminClaims struct {
 	AdminID uint   `json:"admin_id"`
@@ -16,8 +16,32 @@ type AdminClaims struct {
 	jwt.RegisteredClaims
 }
 
+// ValidateJWTSecrets ensures required JWT signing secrets are configured at startup.
+func ValidateJWTSecrets() error {
+	if strings.TrimSpace(os.Getenv("JWT_SECRET")) == "" {
+		return errors.New("JWT_SECRET environment variable is required")
+	}
+	if strings.TrimSpace(os.Getenv("JWT_ADMIN_SECRET")) == "" {
+		return errors.New("JWT_ADMIN_SECRET environment variable is required")
+	}
+	return nil
+}
+
+func getAdminSecret() ([]byte, error) {
+	secret := os.Getenv("JWT_ADMIN_SECRET")
+	if strings.TrimSpace(secret) == "" {
+		return nil, errors.New("JWT_ADMIN_SECRET is not configured")
+	}
+	return []byte(secret), nil
+}
+
 // ✅ Generate Token untuk Admin Dashboard
 func GenerateAdminToken(id uint, email string, role string, ttl time.Duration) (string, error) {
+	secret, err := getAdminSecret()
+	if err != nil {
+		return "", err
+	}
+
 	claims := AdminClaims{
 		AdminID: id,
 		Email:   email,
@@ -29,21 +53,31 @@ func GenerateAdminToken(id uint, email string, role string, ttl time.Duration) (
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString(adminSecret)
+	return token.SignedString(secret)
 }
 
 // ✅ Parse Token
 func ParseAdminToken(tokenStr string) (*AdminClaims, error) {
-	token, err := jwt.ParseWithClaims(tokenStr, &AdminClaims{}, func(token *jwt.Token) (interface{}, error) {
-		return adminSecret, nil
-	})
+	secret, err := getAdminSecret()
+	if err != nil {
+		return nil, err
+	}
+
+	token, err := jwt.ParseWithClaims(
+		tokenStr,
+		&AdminClaims{},
+		func(token *jwt.Token) (interface{}, error) {
+			return secret, nil
+		},
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+	)
 	if err != nil {
 		return nil, err
 	}
 
 	claims, ok := token.Claims.(*AdminClaims)
 	if !ok || !token.Valid {
-		return nil, err
+		return nil, errors.New("invalid token")
 	}
 
 	return claims, nil

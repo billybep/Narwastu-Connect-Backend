@@ -2,15 +2,39 @@ package supabase
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"time"
 
 	storage_go "github.com/supabase-community/storage-go"
 )
+
+const (
+	MaxImageUploadBytes int64 = 5 << 20  // 5 MB
+	MaxWartaUploadBytes int64 = 20 << 20 // 20 MB
+)
+
+var ErrInvalidUpload = errors.New("invalid upload")
+
+var allowedImageExtMIME = map[string]string{
+	".jpg":  "image/jpeg",
+	".jpeg": "image/jpeg",
+	".png":  "image/png",
+	".webp": "image/webp",
+}
+
+var allowedWartaExtMIME = map[string]string{
+	".pdf":  "application/pdf",
+	".jpg":  "image/jpeg",
+	".jpeg": "image/jpeg",
+	".png":  "image/png",
+	".webp": "image/webp",
+}
 
 type Client struct {
 	storage *storage_go.Client
@@ -27,45 +51,56 @@ func NewClient(url, key, bucket string) *Client {
 	}
 }
 
-// Member Avatar (Anggota Jemaat)
-func (c *Client) UploadAvatar(file multipart.File, fileHeader *multipart.FileHeader, memberID uint) (string, error) {
-	// ✅ Buat nama file unik
-	ext := filepath.Ext(fileHeader.Filename)
-	fileName := fmt.Sprintf("%d_%d%s", memberID, time.Now().Unix(), ext)
-	filePath := fmt.Sprintf("avatars/%s", fileName)
-
-	// ✅ Deteksi content type dari ekstensi
-	contentType := "application/octet-stream"
-	extLower := strings.ToLower(ext)
-
-	switch extLower {
-	case ".jpg", ".jpeg":
-		contentType = "image/jpeg"
-	case ".png":
-		contentType = "image/png"
+// ValidateAndReadUpload validates extension, bounded size, and magic-byte MIME content type.
+func ValidateAndReadUpload(file io.Reader, filename string, maxBytes int64, allowedExtMIME map[string]string, defaultExt string) ([]byte, string, string, error) {
+	if file == nil {
+		return nil, "", "", fmt.Errorf("%w: file is empty", ErrInvalidUpload)
 	}
 
-	// ✅ Baca isi file ke buffer
-	var buf bytes.Buffer
-	if _, err := io.Copy(&buf, file); err != nil {
-		return "", fmt.Errorf("failed to read file: %v", err)
+	ext := strings.ToLower(filepath.Ext(filename))
+	if ext == "" && defaultExt != "" {
+		ext = strings.ToLower(defaultExt)
 	}
 
-	// ✅ Upload ke Supabase Storage dengan ContentType & Upsert
+	expectedMIME, ok := allowedExtMIME[ext]
+	if !ok {
+		return nil, "", "", fmt.Errorf("%w: unsupported file extension %q", ErrInvalidUpload, ext)
+	}
+
+	data, err := io.ReadAll(io.LimitReader(file, maxBytes+1))
+	if err != nil {
+		return nil, "", "", fmt.Errorf("failed to read file: %w", err)
+	}
+	if len(data) == 0 {
+		return nil, "", "", fmt.Errorf("%w: file is empty", ErrInvalidUpload)
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, "", "", fmt.Errorf("%w: file exceeds maximum allowed size of %d bytes", ErrInvalidUpload, maxBytes)
+	}
+
+	detected := strings.TrimSpace(strings.SplitN(http.DetectContentType(data), ";", 2)[0])
+	if detected != expectedMIME {
+		return nil, "", "", fmt.Errorf("%w: file content type %q does not match extension %q", ErrInvalidUpload, detected, ext)
+	}
+
+	return data, ext, expectedMIME, nil
+}
+
+func (c *Client) uploadBytes(filePath string, data []byte, contentType string) (string, error) {
+	upsert := true
 	_, err := c.storage.UploadFile(
 		c.bucket,
 		filePath,
-		&buf,
+		bytes.NewReader(data),
 		storage_go.FileOptions{
 			ContentType: &contentType,
-			Upsert:      func(b bool) *bool { return &b }(true),
+			Upsert:      &upsert,
 		},
 	)
 	if err != nil {
-		return "", fmt.Errorf("upload to supabase failed: %v", err)
+		return "", fmt.Errorf("upload to supabase failed: %w", err)
 	}
 
-	// ✅ Buat URL publik
 	publicURL := fmt.Sprintf("%s/object/public/%s/%s",
 		c.baseURL,
 		c.bucket,
@@ -73,6 +108,18 @@ func (c *Client) UploadAvatar(file multipart.File, fileHeader *multipart.FileHea
 	)
 
 	return publicURL, nil
+}
+
+// Member Avatar (Anggota Jemaat)
+func (c *Client) UploadAvatar(file multipart.File, fileHeader *multipart.FileHeader, memberID uint) (string, error) {
+	data, ext, contentType, err := ValidateAndReadUpload(file, fileHeader.Filename, MaxImageUploadBytes, allowedImageExtMIME, "")
+	if err != nil {
+		return "", err
+	}
+
+	fileName := fmt.Sprintf("%d_%d%s", memberID, time.Now().Unix(), ext)
+	filePath := fmt.Sprintf("avatars/%s", fileName)
+	return c.uploadBytes(filePath, data, contentType)
 }
 
 func (c *Client) DeleteFile(publicURL string) error {
@@ -96,9 +143,9 @@ func (c *Client) DeleteFile(publicURL string) error {
 
 // Upload Warta Jemaat
 func (c *Client) UploadWartaJemaat(file multipart.File, fileHeader *multipart.FileHeader) (string, error) {
-	ext := filepath.Ext(fileHeader.Filename)
-	if ext == "" {
-		ext = ".pdf" // default
+	data, ext, contentType, err := ValidateAndReadUpload(file, fileHeader.Filename, MaxWartaUploadBytes, allowedWartaExtMIME, ".pdf")
+	if err != nil {
+		return "", err
 	}
 
 	now := time.Now()
@@ -108,66 +155,16 @@ func (c *Client) UploadWartaJemaat(file multipart.File, fileHeader *multipart.Fi
 	// Buat random suffix (pakai UnixNano biar unik)
 	fileName := fmt.Sprintf("warta-%d-%02d-%d%s", year, month, time.Now().UnixNano(), ext)
 	filePath := fmt.Sprintf("wartajemaat/%s", fileName)
-
-	contentType := "application/pdf"
-	extLower := strings.ToLower(ext)
-	switch extLower {
-	case ".jpg", ".jpeg":
-		contentType = "image/jpeg"
-	case ".png":
-		contentType = "image/png"
-	}
-
-	var buf bytes.Buffer
-	if _, err := io.Copy(&buf, file); err != nil {
-		return "", fmt.Errorf("failed to read file: %v", err)
-	}
-
-	// Upload ke Supabase
-	_, err := c.storage.UploadFile(
-		c.bucket,
-		filePath,
-		&buf,
-		storage_go.FileOptions{
-			ContentType: &contentType,
-			Upsert:      func(b bool) *bool { return &b }(true),
-		},
-	)
-	if err != nil {
-		return "", fmt.Errorf("upload to supabase failed: %v", err)
-	}
-
-	// Public URL
-	publicURL := fmt.Sprintf("%s/object/public/%s/%s", c.baseURL, c.bucket, filePath)
-	return publicURL, nil
+	return c.uploadBytes(filePath, data, contentType)
 }
 
 // Upload Organization Photo
 func (c *Client) UploadOrganizationPhoto(file multipart.File, fileHeader *multipart.FileHeader, orgID uint) (string, error) {
-	ext := filepath.Ext(fileHeader.Filename)
-	fileName := fmt.Sprintf("organization/%d_%d%s", orgID, time.Now().Unix(), ext)
-	filePath := fmt.Sprintf("%s", fileName)
-
-	contentType := "application/octet-stream"
-	if strings.HasSuffix(strings.ToLower(ext), ".jpg") || strings.HasSuffix(strings.ToLower(ext), ".jpeg") {
-		contentType = "image/jpeg"
-	} else if strings.HasSuffix(strings.ToLower(ext), ".png") {
-		contentType = "image/png"
-	}
-
-	var buf bytes.Buffer
-	if _, err := io.Copy(&buf, file); err != nil {
-		return "", fmt.Errorf("failed to read file: %v", err)
-	}
-
-	_, err := c.storage.UploadFile(c.bucket, filePath, &buf, storage_go.FileOptions{
-		ContentType: &contentType,
-		Upsert:      func(b bool) *bool { return &b }(true),
-	})
+	data, ext, contentType, err := ValidateAndReadUpload(file, fileHeader.Filename, MaxImageUploadBytes, allowedImageExtMIME, "")
 	if err != nil {
-		return "", fmt.Errorf("upload to supabase failed: %v", err)
+		return "", err
 	}
 
-	publicURL := fmt.Sprintf("%s/object/public/%s/%s", c.baseURL, c.bucket, filePath)
-	return publicURL, nil
+	filePath := fmt.Sprintf("organization/%d_%d%s", orgID, time.Now().Unix(), ext)
+	return c.uploadBytes(filePath, data, contentType)
 }
