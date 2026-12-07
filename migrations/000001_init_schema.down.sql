@@ -1,0 +1,15 @@
+DROP TABLE IF EXISTS admins;
+DROP TABLE IF EXISTS warta_jemaats;
+DROP TABLE IF EXISTS organizations;
+DROP TABLE IF EXISTS balances;
+DROP TABLE IF EXISTS transactions;
+DROP TABLE IF EXISTS accounts;
+DROP TABLE IF EXISTS service_schedules;
+DROP TABLE IF EXISTS sermons;
+DROP TABLE IF EXISTS family_relationships;
+DROP TABLE IF EXISTS members;
+DROP TABLE IF EXISTS sites;
+DROP TABLE IF EXISTS events;
+DROP TABLE IF EXISTS verse_likes;
+DROP TABLE IF EXISTS verses;
+DROP TABLE IF EXISTS users;

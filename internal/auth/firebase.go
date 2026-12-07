@@ -13,27 +13,41 @@ import (
 
 var FirebaseAuth *auth.Client
 
-func InitFirebase() {
+// NewFirebaseClient initializes a Firebase Auth client from inline JSON or a credentials file path.
+func NewFirebaseClient(serviceAccountJSON, credentialsFile string) (*auth.Client, error) {
 	var opt option.ClientOption
 
-	if jsonEnv := os.Getenv("FIREBASE_SERVICE_ACCOUNT_JSON"); jsonEnv != "" {
+	if strings.TrimSpace(serviceAccountJSON) != "" {
 		// Buat JSON valid: hapus newline di tengah string
-		cleanJSON := strings.ReplaceAll(jsonEnv, "\n", "\\n")
+		cleanJSON := strings.ReplaceAll(serviceAccountJSON, "\n", "\\n")
 		opt = option.WithCredentialsJSON([]byte(cleanJSON))
 	} else {
-		opt = option.WithCredentialsFile("config/firebase_service_account.json")
+		if strings.TrimSpace(credentialsFile) == "" {
+			credentialsFile = "config/firebase_service_account.json"
+		}
+		opt = option.WithCredentialsFile(credentialsFile)
 	}
 
 	app, err := firebase.NewApp(context.Background(), nil, opt)
 	if err != nil {
-		panic(fmt.Sprintf("failed to init firebase app: %v", err))
+		return nil, fmt.Errorf("failed to init firebase app: %w", err)
 	}
 
 	client, err := app.Auth(context.Background())
 	if err != nil {
-		panic(fmt.Sprintf("failed to init firebase auth: %v", err))
+		return nil, fmt.Errorf("failed to init firebase auth: %w", err)
 	}
 
 	FirebaseAuth = client
 	fmt.Println("🔥 Firebase Auth initialized")
+	return client, nil
+}
+
+func InitFirebase() {
+	if _, err := NewFirebaseClient(
+		os.Getenv("FIREBASE_SERVICE_ACCOUNT_JSON"),
+		os.Getenv("FIREBASE_CREDENTIALS_FILE"),
+	); err != nil {
+		panic(err.Error())
+	}
 }
